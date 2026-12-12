@@ -15,17 +15,17 @@ export function createApp() {
   app.use(cors({ origin: env.CLIENT_URLS, credentials: true, exposedHeaders: ["X-Total-Count"] }));
   app.use(express.json({ limit: "1mb" })); // read JSON request bodies
   app.use(morgan(env.isProd ? "combined" : "dev")); // request logging
-
+ app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Server is running 🚀"
+  });
   app.use("/api", limiter(1000, 15));
   app.use("/api", api);
 
   app.use(notFound); // unknown URL -> 404
   app.use(errorHandler); // must be last
-  app.get("/", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Server is running 🚀"
-  });
+ 
 });
   return app;
 }
