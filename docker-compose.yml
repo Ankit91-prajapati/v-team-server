@@ -1,0 +1,20 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017" # only reachable from your own machine
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/veloryn
+    ports:
+      - "5000:5000"
+volumes:
+  mongo-data:
