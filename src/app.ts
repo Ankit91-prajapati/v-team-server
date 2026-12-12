@@ -21,5 +21,11 @@ export function createApp() {
 
   app.use(notFound); // unknown URL -> 404
   app.use(errorHandler); // must be last
+  app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Server is running 🚀"
+  });
+});
   return app;
 }
