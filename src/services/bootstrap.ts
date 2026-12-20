@@ -60,8 +60,16 @@ export async function ensureDefaults({ light = false } = {}) {
 
   await migrateToGroups();
 
-  const groups = await Group.find().select("_id"); // every group gets its own #general channel
-  for (const g of groups) await ensureGeneralChannel(g._id);
+  // The role list changed: "designer" and "developer" are now plain team members (their job title keeps the detail).
+  await User.updateMany({ role: { $in: ["designer", "developer"] } }, { role: "member" });
+
+  // Every group gets its own #general channel: one bulk write instead of one query per group.
+  const groups = await Group.find().select("_id").lean();
+  if (groups.length) {
+    await Channel.bulkWrite(groups.map((g) => ({
+      updateOne: { filter: { group: g._id, name: "general" }, update: { $setOnInsert: { group: g._id, name: "general", topic: "Group-wide chat" } }, upsert: true },
+    })));
+  }
 
   if (!light) await syncAllProjects(); // re-calculate every project's % from its tickets
 }

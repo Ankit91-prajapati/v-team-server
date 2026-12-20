@@ -33,7 +33,7 @@ export const sendMessage = asyncHandler(async (req, res) => {
 export const deleteMessage = asyncHandler(async (req, res) => {
   const message = found(await Message.findOne({ _id: req.params.id, ...scopeOne(req) }), "Message");
   const isOwner = String(message.user) === String(req.user._id);
-  if (!isOwner && req.user.role !== "admin" && req.user.role !== "head") throw new ApiError(403, "You can only delete your own messages");
+  if (!isOwner && !["admin", "head", "dept_head"].includes(req.user.role)) throw new ApiError(403, "You can only delete your own messages");
   await message.deleteOne();
   audit(req, "Deleted message", message.channel);
   res.status(204).end();

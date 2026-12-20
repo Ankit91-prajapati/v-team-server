@@ -1,10 +1,11 @@
 import { env } from "../config/env";
-import { signToken } from "../middleware/auth";
+import { invalidateUser, signToken } from "../middleware/auth";
 import { Group } from "../models/Group";
-import { User, verifyPassword } from "../models/User";
+import { User } from "../models/User";
 import { audit } from "../services/audit";
 import { ensureGeneralChannel } from "../services/bootstrap";
 import { profileView } from "../services/profile";
+import { hashPassword, needsRehash, verifyPassword } from "../utils/password";
 import { ApiError, asyncHandler, escapeRegex, found, pick } from "../utils/helpers";
 
 // Public sign-up: anyone can start their own team. This creates the group AND its head (group admin)
@@ -14,12 +15,16 @@ export const register = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body;
   const groupName = String(req.body.groupName ?? "").trim();
   if (groupName.length < 2) throw new ApiError(400, "Give your team a name (at least 2 characters)");
-  if (await User.exists({ email: String(email ?? "").trim().toLowerCase() })) throw new ApiError(409, "An account with this email already exists");
-  if (await Group.exists({ name: new RegExp(`^${escapeRegex(groupName)}$`, "i") })) throw new ApiError(409, "A team with this name already exists. Pick another name.");
+  const [emailTaken, nameTaken] = await Promise.all([
+    User.exists({ email: String(email ?? "").trim().toLowerCase() }),
+    Group.exists({ name: new RegExp(`^${escapeRegex(groupName)}$`, "i") }),
+  ]);
+  if (emailTaken) throw new ApiError(409, "An account with this email already exists");
+  if (nameTaken) throw new ApiError(409, "A team with this name already exists. Pick another name.");
 
   const group = await Group.create({ name: groupName, description: String(req.body.description ?? "").trim() });
   try {
-    const user = await User.create({ name, email, password, role: "head", jobTitle: "Group head", group: group._id });
+    const user = await User.create({ name, email, password, role: "head", jobTitle: "Organization admin", group: group._id });
     group.head = user._id;
     group.createdBy = user._id;
     await group.save();
@@ -44,10 +49,13 @@ export const login = asyncHandler(async (req, res) => {
   }
   if (user.status !== "active") throw new ApiError(403, "This account is disabled");
 
-  user.lastLoginAt = new Date();
-  await user.save();
   req.user = user;
   audit(req, "Logged in", user.email);
+  // Housekeeping that the person should not wait for: last-login time, and upgrading an old bcrypt hash to the faster scrypt.
+  const housekeeping: Record<string, unknown> = { lastLoginAt: new Date() };
+  const plain = String(req.body.password ?? "");
+  const upgrade = needsRehash(user.password) ? hashPassword(plain).then((hash) => { housekeeping.password = hash; }) : Promise.resolve();
+  upgrade.then(() => User.updateOne({ _id: user._id }, housekeeping)).catch((err) => console.error("login housekeeping failed:", err.message));
   res.json({ token: signToken(user), user: await profileView(user) });
 });
 
@@ -56,9 +64,11 @@ export const me = asyncHandler(async (req, res) => {
 });
 
 export const updateMe = asyncHandler(async (req, res) => {
-  Object.assign(req.user, pick(req.body, ["name", "jobTitle"]));
-  await req.user.save();
-  res.json(await profileView(req.user));
+  const user = found(await User.findById(req.user._id), "User"); // fresh copy: req.user may come from the short-lived cache
+  Object.assign(user, pick(req.body, ["name", "jobTitle"]));
+  await user.save();
+  invalidateUser(user._id);
+  res.json(await profileView(user));
 });
 
 export const changePassword = asyncHandler(async (req, res) => {
@@ -68,6 +78,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   }
   user.password = String(req.body.newPassword ?? ""); // hashed automatically when saved
   await user.save();
+  invalidateUser(user._id);
   audit(req, "Changed password", user.email);
   res.json({ message: "Password updated" });
 });

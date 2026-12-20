@@ -7,10 +7,9 @@ import { ApiError } from "./helpers";
 const oid = (value: unknown) => new mongoose.Types.ObjectId(String(value));
 const validId = (value: unknown) => mongoose.isValidObjectId(String(value ?? "")) && String(value).length === 24;
 
-export const isAdmin = (user) => user?.role === "admin";
-export const isHead = (user) => user?.role === "head";
-export const isLead = (user) => ["admin", "head", "manager"].includes(user?.role);
-
+export const isAdmin = (user:any) => user?.role === "admin";
+export const isHead = (user:any) => user?.role === "head";
+export const isLead = (user:any) => ["admin", "head", "dept_head", "manager"].includes(user?.role);
 // The database filter for "what may this person see?".
 //  - system admin: everything, or one group when `group` is passed
 //  - everybody else: their own group. Someone without a group matches NOTHING (`_id: null`), never everything.

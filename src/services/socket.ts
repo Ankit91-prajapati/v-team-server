@@ -72,6 +72,7 @@ function onConnect(ws, user) {
       if (data.type !== "chat" || !text) return;
 
       if (!user.group) return send(ws, { type: "error", message: "Join a group to chat" });
+      if (user.role === "viewer") return send(ws, { type: "error", message: "Viewers have read-only access" });
       const channel = String(data.message?.channel ?? "general").toLowerCase();
       if (!(await Channel.exists({ group: user.group, name: channel }))) return send(ws, { type: "error", message: "Channel not found" });
 

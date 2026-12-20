@@ -3,6 +3,7 @@ import { AuditLog } from "../models/AuditLog";
 import { Channel } from "../models/Channel";
 import { Connection } from "../models/Connection";
 import { Doc } from "../models/Doc";
+import { invalidateUser } from "../middleware/auth";
 import { Group } from "../models/Group";
 import { Meeting } from "../models/Meeting";
 import { Message } from "../models/Message";
@@ -50,7 +51,7 @@ export const create = asyncHandler(async (req, res) => {
   const h = req.body.head;
   if (h?.email) {
     try {
-      const head = await User.create({ name: h.name, email: h.email, password: h.password, jobTitle: h.jobTitle || "Group head", role: "head", group: group._id });
+      const head = await User.create({ name: h.name, email: h.email, password: h.password, jobTitle: h.jobTitle || "Organization admin", role: "head", group: group._id });
       group.head = head._id;
       await group.save();
     } catch (err) {
@@ -77,6 +78,7 @@ export const update = asyncHandler(async (req, res) => {
     if (next && next.role === "admin") throw new ApiError(400, "The system admin cannot be a group head");
     if (group.head && String(group.head) !== String(next?._id)) await User.updateOne({ _id: group.head }, { role: "manager" }); // old head steps down
     if (next) await User.updateOne({ _id: next._id }, { role: "head" });
+    invalidateUser(); // roles changed: drop cached users
     group.head = next?._id ?? null;
   }
   await group.save();
@@ -99,6 +101,7 @@ export const remove = asyncHandler(async (req, res) => {
     Notification.deleteMany({ user: { $in: userIds } }),
   ]);
   await User.deleteMany({ group: g, role: { $ne: "admin" } });
+  invalidateUser();
   await group.deleteOne();
   audit(req, "Deleted group", `${group.name} (and everything in it)`);
   res.status(204).end();

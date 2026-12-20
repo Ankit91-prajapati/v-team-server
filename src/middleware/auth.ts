@@ -14,12 +14,26 @@ declare global {
 
 export const signToken = (user) => jwt.sign({ sub: String(user._id) }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as any });
 
-// Token -> user. Loads from the DB every time, so disabling an account works immediately.
+// Token -> user. The user is cached in memory for a few seconds so a page that fires 6 requests does 1 DB read, not 6.
+// Anything that changes a user (role, status, password, delete) calls invalidateUser(), so disabling an account
+// still takes effect at once on this server (and within USER_CACHE_MS on any other server instance).
+const USER_CACHE_MS = 15_000;
+const userCache = new Map<string, { exp: number; doc: any }>();
+export const invalidateUser = (id?: unknown) => (id ? userCache.delete(String(id)) : userCache.clear());
+
 export async function userFromToken(token) {
   const { sub } = jwt.verify(token, env.JWT_SECRET) as { sub: string };
-  const user = await User.findById(sub);
-  if (!user || user.status !== "active") throw new ApiError(401, "Invalid or disabled account");
-  return user;
+  const hit = userCache.get(sub);
+  if (hit && hit.exp > Date.now()) return User.hydrate(hit.doc);
+
+  const doc = await User.findById(sub).lean();
+  if (!doc || doc.status !== "active") {
+    userCache.delete(sub);
+    throw new ApiError(401, "Invalid or disabled account");
+  }
+  if (userCache.size > 5000) userCache.clear(); // keep memory bounded
+  userCache.set(sub, { exp: Date.now() + USER_CACHE_MS, doc });
+  return User.hydrate(doc);
 }
 
 // Runs before protected routes: checks the "Authorization: Bearer <token>" header.
@@ -36,10 +50,19 @@ export const requireRole = (...roles) => (req, _res, next) => {
   next();
 };
 
-// The owner of an item, or a lead (system admin, group head, manager), may change it. Otherwise: 403.
+// Viewers are read-only: every request that could change data is refused (they may still edit their own profile / password).
+const VIEWER_ALLOWED = new Set(["/auth/me", "/auth/change-password"]);
+export const blockViewerWrites = (req, _res, next) => {
+  if (req.user?.role === "viewer" && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !VIEWER_ALLOWED.has(req.path)) {
+    throw new ApiError(403, "Viewers have read-only access");
+  }
+  next();
+};
+
+// The owner of an item, or a lead (super admin, organization admin, department head, team leader), may change it. Otherwise: 403.
 // The item itself was already loaded through the group filter, so a lead only ever reaches their own group.
 export function checkOwner(user, ...ownerIds) {
-  const isBoss = user.role === "admin" || user.role === "head" || user.role === "manager";
+  const isBoss = ["admin", "head", "dept_head", "manager"].includes(user.role);
   const isOwner = ownerIds.some((id) => id && String(id) === String(user._id));
   if (!isBoss && !isOwner) throw new ApiError(403, "You do not have permission to change this");
 }

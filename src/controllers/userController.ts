@@ -1,11 +1,12 @@
+import { invalidateUser } from "../middleware/auth";
 import { Group } from "../models/Group";
 import { User } from "../models/User";
 import { audit } from "../services/audit";
 import { ApiError, asyncHandler, found, pick } from "../utils/helpers";
 import { groupForCreate, isAdmin, scope, scopeOne } from "../utils/scope";
 
-// Roles a group head may hand out. Only the system admin can make a group head, and nobody can make a second admin.
-const HEAD_CAN_ASSIGN = ["manager", "designer", "developer", "member"];
+// Roles an organization admin may hand out. Only the super admin can make an organization admin, and nobody can make a second super admin.
+const HEAD_CAN_ASSIGN = ["dept_head", "manager", "member", "viewer"];
 const ADMIN_CAN_ASSIGN = ["head", ...HEAD_CAN_ASSIGN];
 
 // Directory: the system admin sees everyone (add ?group=<id> to narrow); everyone else sees their own group.
@@ -16,7 +17,7 @@ export const list = asyncHandler(async (req, res) => {
 
 // ---- System admin and group heads only (see routes) ----
 export const create = asyncHandler(async (req, res) => {
-  const body = pick(req.body, ["name", "email", "password", "role", "jobTitle"]);
+  const body = pick(req.body, ["name", "email", "password", "role", "jobTitle", "department"]);
   const role = body.role ?? "member";
   const allowed = isAdmin(req.user) ? ADMIN_CAN_ASSIGN : HEAD_CAN_ASSIGN;
   if (role === "admin") throw new ApiError(403, "There is only one system admin");
@@ -34,7 +35,7 @@ export const create = asyncHandler(async (req, res) => {
 
 export const update = asyncHandler(async (req, res) => {
   const user = found(await User.findOne({ _id: req.params.id, ...scopeOne(req) }), "User"); // a head only reaches their own group
-  const body = pick(req.body, ["name", "jobTitle", "role", "status", "password"]);
+  const body = pick(req.body, ["name", "jobTitle", "department", "role", "status", "password"]);
   const actorIsAdmin = isAdmin(req.user);
 
   if (user.role === "admin") {
@@ -62,6 +63,7 @@ export const update = asyncHandler(async (req, res) => {
 
   Object.assign(user, body);
   await user.save();
+  invalidateUser(user._id);
   audit(req, "Updated user", user.email, "Success", user.group);
   res.json(user);
 });
@@ -73,6 +75,7 @@ export const remove = asyncHandler(async (req, res) => {
   if (user.role === "head" && !isAdmin(req.user)) throw new ApiError(403, "Only the system admin can remove a group head");
   if (user.role === "head") await Group.updateOne({ _id: user.group, head: user._id }, { head: null });
   await user.deleteOne();
+  invalidateUser(user._id);
   audit(req, "Deleted user", user.email, "Success", user.group);
   res.status(204).end();
 });

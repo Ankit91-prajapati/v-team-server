@@ -1,7 +1,7 @@
 // The whole API on one page: URL -> (middleware) -> controller function.
 import { Router } from "express";
 import mongoose from "mongoose";
-import { authenticate, requireRole } from "../middleware/auth";
+import { authenticate, blockViewerWrites, requireRole } from "../middleware/auth";
 import { limiter } from "../middleware/rateLimit";
 import * as admin from "../controllers/adminController";
 import * as approvals from "../controllers/approvalController";
@@ -20,10 +20,11 @@ import * as tasks from "../controllers/taskController";
 import * as users from "../controllers/userController";
 
 const api = Router();
-// Roles: admin = the ONE system admin. head = group admin. manager / designer / developer / member work inside a group.
+// Roles (top to bottom): admin = Super Admin, head = Organization Admin, dept_head = Department Head,
+// manager = Team Leader, member = Team Member, viewer = read-only.
 const adminOnly = requireRole("admin");
 const headOrAdmin = requireRole("admin", "head");
-const leads = requireRole("admin", "head", "manager");
+const leads = requireRole("admin", "head", "dept_head", "manager");
 
 // ---------- Public (no token needed) ----------
 api.get("/health", (_req, res) => {
@@ -35,6 +36,7 @@ api.post("/auth/login", limiter(30, 15), auth.login);
 
 // ---------- Everything below needs a valid token ----------
 api.use(authenticate);
+api.use(blockViewerWrites);
 
 // Account
 api.get("/auth/me", auth.me);
