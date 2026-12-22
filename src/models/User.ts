@@ -20,6 +20,12 @@ const schema = new Schema(
     jobTitle: { type: String, trim: true, maxlength: 80, default: "" },
     status: { type: String, enum: ["active", "disabled"], default: "active" },
     lastLoginAt: Date,
+        // Password reset by OTP: only a hash of the emailed 6-digit code is stored.
+    resetOtpHash: { type: String, select: false },
+    resetOtpExpires: { type: Date, select: false },
+    resetOtpAttempts: { type: Number, default: 0, select: false },
+    resetOtpSentAt: { type: Date, select: false },
+    passwordChangedAt: Date, // tokens issued before this moment stop working
   },
   { timestamps: true, toJSON }
 );

@@ -33,6 +33,9 @@ api.get("/health", (_req, res) => {
 });
 api.post("/auth/register", limiter(30, 15), auth.register);
 api.post("/auth/login", limiter(30, 15), auth.login);
+api.post("/auth/forgot-password", limiter(5, 15), auth.forgotPassword);
+api.post("/auth/verify-otp", limiter(20, 15), auth.verifyOtp);
+api.post("/auth/reset-password", limiter(10, 15), auth.resetPassword);
 
 // ---------- Everything below needs a valid token ----------
 api.use(authenticate);

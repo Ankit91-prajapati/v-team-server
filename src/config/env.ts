@@ -23,6 +23,11 @@ export const env = {
   GEMINI_API_KEY: get("GEMINI_API_KEY"),
   GEMINI_MODEL: get("GEMINI_MODEL", "gemini-3.8-flash"),
   GEMINI_FALLBACK_MODEL: get("GEMINI_FALLBACK_MODEL", "gemini-3.6-flash"), // used if the main model is busy or retired
+  SMTP_HOST: get("SMTP_HOST"),
+  SMTP_PORT: Number(get("SMTP_PORT", "587")),
+  SMTP_USER: get("SMTP_USER"),
+  SMTP_PASS: get("SMTP_PASS"),
+  MAIL_FROM: get("MAIL_FROM", "V-Team <no-reply@example.com>"),
   ENCRYPTION_KEY: get("ENCRYPTION_KEY"), // encrypts integration tokens (falls back to JWT_SECRET)
   ALLOW_PRIVATE_INTEGRATION_HOSTS: get("ALLOW_PRIVATE_INTEGRATION_HOSTS", "false").toLowerCase() === "true",
 };

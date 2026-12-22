@@ -22,18 +22,25 @@ const userCache = new Map<string, { exp: number; doc: any }>();
 export const invalidateUser = (id?: unknown) => (id ? userCache.delete(String(id)) : userCache.clear());
 
 export async function userFromToken(token) {
-  const { sub } = jwt.verify(token, env.JWT_SECRET) as { sub: string };
+  const { sub, iat } = jwt.verify(token, env.JWT_SECRET) as { sub: string; iat: number };
   const hit = userCache.get(sub);
-  if (hit && hit.exp > Date.now()) return User.hydrate(hit.doc);
+  if (hit && hit.exp > Date.now()) return checkIssuedAfterPasswordChange(User.hydrate(hit.doc), iat);
 
   const doc = await User.findById(sub).lean();
   if (!doc || doc.status !== "active") {
     userCache.delete(sub);
     throw new ApiError(401, "Invalid or disabled account");
   }
-  if (userCache.size > 5000) userCache.clear(); // keep memory bounded
+  if (userCache.size > 5000) userCache.clear();
   userCache.set(sub, { exp: Date.now() + USER_CACHE_MS, doc });
-  return User.hydrate(doc);
+  return checkIssuedAfterPasswordChange(User.hydrate(doc), iat);
+}
+
+// After a password reset, every older login token is dead (someone who stole a session is signed out).
+function checkIssuedAfterPasswordChange(user: any, iat: number) {
+  const changed = user.passwordChangedAt ? Math.floor(new Date(user.passwordChangedAt).getTime() / 1000) : 0;
+  if (iat < changed) throw new ApiError(401, "Your password was changed. Please sign in again.");
+  return user;
 }
 
 // Runs before protected routes: checks the "Authorization: Bearer <token>" header.
@@ -66,3 +73,4 @@ export function checkOwner(user, ...ownerIds) {
   const isOwner = ownerIds.some((id) => id && String(id) === String(user._id));
   if (!isBoss && !isOwner) throw new ApiError(403, "You do not have permission to change this");
 }
+
