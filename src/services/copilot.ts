@@ -9,6 +9,9 @@ import { fmtLongDate, fmtShortDate } from "../utils/dates";
 import { scopeOf } from "../utils/scope";
 import { askGemini, GeminiError, geminiConfigured, streamGemini, Turn } from "./gemini";
 import { emptyStats, taskStatsFor } from "./progress";
+import { askAgent, streamAgent } from "../ai/agent";
+import { aiConfigured } from "../ai/models";
+import { searchKnowledge, type Source } from "../ai/knowledge";
 
 // Simple rule-based insights about the workspace (works without any AI key).
 export async function buildInsights(user) {
@@ -89,7 +92,16 @@ async function prepare(user) {
 }
 
 // Non-streaming answer. If there is no key, or Gemini fails, we still answer with the rule-based summary.
+const agentOn = () => env.COPILOT_MODE === "agent" && aiConfigured();
 export async function askCopilot(user, prompt: string, history: Turn[] = []) {
+   if (agentOn()) {
+    try {
+      const { text, sources } = await askAgent({ user, prompt, history });
+      return { reply: text, source: "gemini", model: env.GEMINI_MODEL, sources };
+    } catch (err) {
+      console.error("Copilot agent failed, using the simple path:", err.message);
+    }
+  }
   const { insights, fallback } = await prepare(user);
   if (!geminiConfigured()) return { reply: fallback, source: "rules" };
   try {
@@ -104,6 +116,24 @@ export async function askCopilot(user, prompt: string, history: Turn[] = []) {
 
 // Streaming answer: yields { model } first, then { text } pieces. On failure it yields a final { fallback, warning }.
 export async function* streamCopilot(user, prompt: string, history: Turn[] = [], signal?: AbortSignal) {
+    if (agentOn()) {
+    let spoke = false;
+    try {
+      for await (const piece of streamAgent({ user, prompt, history, signal })) {
+        if ("source" in piece) yield { source: "gemini", model: piece.model };
+        else {
+          if ("text" in piece) spoke = true;
+          yield piece;
+        }
+      }
+      return;
+    } catch (err) {
+      if (signal?.aborted) return;
+      console.error("Copilot agent failed:", err.message);
+      if (spoke) return void (yield { warning: "The answer was cut short. Please ask again." }); // already typed part of an answer: do not start another
+      // nothing was shown yet: fall through to the simple path
+    }
+  }
   const { insights, fallback } = await prepare(user);
   if (!geminiConfigured()) {
     yield { source: "rules" };

@@ -7,6 +7,7 @@ import * as admin from "../controllers/adminController";
 import * as approvals from "../controllers/approvalController";
 import * as auth from "../controllers/authController";
 import * as chat from "../controllers/chatController";
+import * as checkins from "../controllers/checkinController";
 import * as copilot from "../controllers/copilotController";
 import * as dashboard from "../controllers/dashboardController";
 import * as groups from "../controllers/groupController";
@@ -84,6 +85,13 @@ api.get("/meetings/:id", meetings.show);
 api.patch("/meetings/:id", meetings.update);
 api.delete("/meetings/:id", meetings.remove);
 
+// Daily check-ins, team availability and project risk
+api.get("/checkins/today", checkins.mine);
+api.put("/checkins/today", checkins.saveMine);
+api.get("/checkins", checkins.list);
+api.get("/availability", checkins.availability);
+api.get("/risks", checkins.risks);
+
 // Chat
 api.get("/messages", chat.listMessages);
 api.post("/messages", chat.sendMessage);
@@ -94,6 +102,7 @@ api.delete("/channels/:id", headOrAdmin, chat.deleteChannel);
 
 // Knowledge base
 api.get("/docs", docs.list);
+api.post("/docs/reindex", headOrAdmin, docs.reindex);
 api.post("/docs", docs.create);
 api.get("/docs/:id", docs.show);
 api.patch("/docs/:id", docs.update);

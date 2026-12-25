@@ -27,3 +27,6 @@ export function timeAgo(d: Date) {
   const days = Math.floor(hours / 24);
   return days < 7 ? `${days}d ago` : fmtShortDate(d);
 }
+// "2026-12-23": the calendar day in the app's time zone. Used to group daily check-ins (one per person per day).
+const dayParts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone });
+export const dayKey = (d: Date = new Date()) => dayParts.format(d);

@@ -1,0 +1,3 @@
+[
+  { "group": "PUT_A_GROUP_ID_HERE", "question": "Can we deploy to production on Friday?", "expectTitle": "Deployment rules" }
+]

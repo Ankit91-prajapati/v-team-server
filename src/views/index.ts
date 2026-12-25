@@ -112,3 +112,17 @@ export const connectionView = (c) => ({
   lastCheckedAt: c.lastCheckedAt,
   lastSyncAt: c.lastSyncAt,
 });
+
+// One daily check-in (the "stand-up" a person fills once a day).
+export const checkInView = (c:any) => ({
+  id: String(c._id),
+  user: c.user ? { id: String(c.user._id ?? c.user), name: c.user.name ?? "", role: c.user.role ?? "member", jobTitle: c.user.jobTitle ?? "" } : null,
+  day: c.day,
+  yesterday: c.yesterday,
+  today: c.today,
+  blockers: c.blockers,
+  status: c.status,
+  hoursAvailable: c.hoursAvailable,
+  updatedAt: c.updatedAt,
+  ago: timeAgo(c.updatedAt),
+});
